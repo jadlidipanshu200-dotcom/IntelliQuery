@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntelliQuery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:#0b1020;color:#e5e7eb}
+.container{max-width:1180px;margin:auto;padding:32px 20px}.hero{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+h1{font-size:42px;margin:0}.sub{color:#94a3b8;margin-top:8px}.badge{background:#172554;border:1px solid #334155;padding:9px 14px;border-radius:999px;color:#93c5fd}
+.card{background:#111827;border:1px solid #263244;border-radius:16px;padding:22px;margin-bottom:18px}
+textarea{width:100%;min-height:190px;background:#080d18;color:#dbeafe;border:1px solid #334155;border-radius:12px;padding:16px;font:14px Consolas,monospace;resize:vertical}
+.row{display:flex;gap:12px;align-items:center;margin:14px 0}.btn{border:0;border-radius:10px;padding:12px 18px;background:#2563eb;color:white;font-weight:700;cursor:pointer}.btn:hover{background:#1d4ed8}
+select{background:#0f172a;color:white;border:1px solid #334155;padding:10px;border-radius:9px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.metric{background:#0b1220;border:1px solid #253047;border-radius:12px;padding:16px}.metric b{font-size:28px;display:block;margin-top:5px}.muted{color:#94a3b8;font-size:13px}
+.issue{border-left:4px solid #f59e0b;background:#1c1710;padding:13px;border-radius:8px;margin:9px 0}.high{border-color:#ef4444}.low{border-color:#38bdf8}
+.good{border-left:4px solid #22c55e;background:#0c1a12;padding:13px;border-radius:8px}
+pre{white-space:pre-wrap;background:#080d18;padding:16px;border-radius:10px;overflow:auto}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}.hidden{display:none}.error{color:#fca5a5;background:#2a1115;padding:12px;border-radius:8px}
+@media(max-width:800px){.grid,.cols{grid-template-columns:1fr 1fr}.hero{display:block}.badge{display:inline-block;margin-top:15px}}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="hero">
+    <div>
+      <h1>🧠 IntelliQuery</h1>
+      <div class="sub">Intelligent SQL Query Analyzer & Optimization Assistant</div>
+    </div>
+    <div class="badge">Java 17 • Spring Boot</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <select id="dialect">
+        <option>MySQL</option><option>PostgreSQL</option><option>SQLite</option><option>Generic SQL</option>
+      </select>
+      <button class="btn" onclick="loadExample()">Load Example</button>
+      <button class="btn" onclick="analyze()">🚀 Analyze Query</button>
+    </div>
+    <textarea id="query">SELECT * FROM orders WHERE customer_id IN (SELECT customer_id FROM customers WHERE city = 'Delhi');</textarea>
+  </div>
+
+  <div id="error" class="error hidden"></div>
+  <div id="result" class="hidden">
+    <div class="grid">
+      <div class="metric"><span class="muted">Performance Score</span><b id="score">-</b></div>
+      <div class="metric"><span class="muted">Risk Level</span><b id="risk">-</b></div>
+      <div class="metric"><span class="muted">Issues</span><b id="issues">-</b></div>
+      <div class="metric"><span class="muted">Complexity</span><b id="complexity">-</b></div>
+    </div>
+
+    <div class="cols" style="margin-top:18px">
+      <div class="card">
+        <h2>🔎 Detected Issues</h2>
+        <div id="issueList"></div>
+      </div>
+      <div class="card">
+        <h2>💡 Recommendations</h2>
+        <div id="recommendations"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>✨ Optimization Suggestion</h2>
+      <pre id="optimized">No automatic rewrite generated.</pre>
+    </div>
+
+    <div class="card">
+      <h2>📋 Query Profile</h2>
+      <div class="grid">
+        <div class="metric"><span class="muted">Tables</span><b id="tables">-</b></div>
+        <div class="metric"><span class="muted">Columns</span><b id="columns">-</b></div>
+        <div class="metric"><span class="muted">WHERE</span><b id="where">-</b></div>
+        <div class="metric"><span class="muted">JOINs</span><b id="joins">-</b></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const examples=[
+"SELECT * FROM orders WHERE customer_id IN (SELECT customer_id FROM customers WHERE city = 'Delhi');",
+"SELECT * FROM orders ORDER BY amount DESC;",
+"SELECT COUNT(*), status FROM orders GROUP BY status;",
+"SELECT order_id, amount FROM orders WHERE customer_id = 101 AND status = 'PAID';"
+];
+let exampleIndex=0;
+
+function loadExample(){
+  document.getElementById("query").value=examples[exampleIndex++%examples.length];
+}
+
+async function analyze(){
+  const error=document.getElementById("error");
+  error.classList.add("hidden");
+  try{
+    const response=await fetch("/api/analyze",{
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        query:document.getElementById("query").value,
+        dialect:document.getElementById("dialect").value
+      })
+    });
+    const data=await response.json();
+    if(!data.valid){throw new Error(data.message);}
+    render(data);
+  }catch(e){
+    error.textContent=e.message || "Could not connect to IntelliQuery backend.";
+    error.classList.remove("hidden");
+  }
+}
+
+function render(d){
+  document.getElementById("result").classList.remove("hidden");
+  document.getElementById("score").textContent=d.score+"/100";
+  document.getElementById("risk").textContent=d.risk;
+  document.getElementById("issues").textContent=d.issues.length;
+  document.getElementById("complexity").textContent=d.complexity;
+
+  const list=document.getElementById("issueList");
+  list.innerHTML=d.issues.length?d.issues.map(i=>
+    `<div class="issue ${i.severity==='HIGH'?'high':i.severity==='LOW'?'low':''}">
+      <b>${i.severity} — ${escapeHtml(i.title)}</b><br>
+      <span class="muted">${escapeHtml(i.detail)}</span>
+    </div>`).join(""):'<div class="good">✅ No major performance anti-patterns detected.</div>';
+
+  document.getElementById("recommendations").innerHTML=d.recommendations.map(x=>
+    `<p>• ${escapeHtml(x)}</p>`).join("");
+
+  document.getElementById("optimized").textContent=d.optimizedQuery || "No automatic rewrite generated. Apply the recommendations above.";
+
+  document.getElementById("tables").textContent=d.metrics.tables;
+  document.getElementById("columns").textContent=d.metrics.selectedColumns===-1?"*":d.metrics.selectedColumns;
+  document.getElementById("where").textContent=d.metrics.whereConditions;
+  document.getElementById("joins").textContent=d.metrics.joins;
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));}
+</script>
+</body>
+</html>
